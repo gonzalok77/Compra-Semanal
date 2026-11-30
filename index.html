@@ -165,7 +165,8 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
 .sheet-h h2{font-size:1.25rem;flex:1;min-width:0}
 .sheet-b{overflow-y:auto;padding:0 max(16px,env(safe-area-inset-right,0px)) 18px max(16px,env(safe-area-inset-left,0px));display:grid;gap:12px;align-content:start;overscroll-behavior:contain}
 .x{width:36px;height:36px;border-radius:50%;background:var(--sunk);font-size:1.1rem}
-.seg{display:flex;gap:4px;background:var(--sunk);border-radius:12px;padding:3px;overflow-x:auto}
+.seg{display:flex;gap:4px;background:var(--sunk);border-radius:12px;padding:3px;overflow-x:auto;min-height:40px;flex-shrink:0;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
 .seg button{flex:1;height:34px;border-radius:9px;font-size:.85rem;font-weight:600;color:var(--muted);white-space:nowrap;padding:0 10px}
 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink)}
 .opt{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;text-align:left;width:100%}
@@ -174,7 +175,14 @@ textarea.input{height:auto;padding:10px 12px;resize:vertical}
 .opt .money{font-weight:600}
 .opt .muted{grid-column:1/-1;font-size:.78rem}
 .pick-list{display:grid;gap:6px}
-.ing{display:grid;grid-template-columns:1fr 70px 82px 36px;gap:6px}
+.ing{display:grid;grid-template-columns:1fr 62px 74px 36px 36px;gap:6px}
+.ing-wrap{display:grid;gap:4px}
+.ing-prod{display:flex;align-items:center;gap:6px;font-size:.78rem;color:var(--leaf);padding:0 4px;min-width:0}
+.ing-prod span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ing-pick{color:var(--leaf)}
+.ing-pick svg{width:18px;height:18px}
+.tag.fixed{background:var(--leaf);color:var(--surface)}
+.back{display:inline-flex;align-items:center;gap:4px;color:var(--leaf);font-weight:600;font-size:.9rem;padding:4px 0}
 .ing .input{height:40px;padding:0 8px}
 .lbl{font-size:.75rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
 .detail ol{margin:0;padding-left:20px;display:grid;gap:6px}
@@ -357,11 +365,12 @@ function buildList(){
   const m=menu(), byId=new Map(S.recipes.map(r=>[r.id,r])), pset=new Set(S.pantry.map(stem)), items=new Map();
   const add=(ing,f,src)=>{const b=toBase(Number(ing.qty)*f,ing.unit);const k=stem(ing.name)+'|'+b.unit;
     const c=items.get(k)??{key:k,name:ing.name.trim(),st:stem(ing.name),unit:b.unit,qty:0,cat:guessCat(ing.name),used:[],pantry:pset.has(stem(ing.name))};
-    c.qty+=b.qty;if(src&&!c.used.includes(src))c.used.push(src);items.set(k,c);};
+    c.qty+=b.qty;if(src&&!c.used.includes(src))c.used.push(src);if(ing.product&&!c.forced)c.forced=ing.product;items.set(k,c);};
   for(const d of DAYS)for(const ml of MEALS){const sl=m.days[d]?.[ml];const r=sl&&byId.get(sl.recipeId);if(!r)continue;const f=(Number(sl.servings)||r.servings)/(Number(r.servings)||1);for(const i of r.ingredients||[])add(i,f,r.name);}
   for(const x of m.extras)add(x,1,'Añadido a mano');
   return [...items.values()].map(it=>{it.qty=Math.round(it.qty*100)/100;it.label=fmtQty(it.qty,it.unit);it.done=!!m.checked[it.key];it.offers=offersFor(it);
-    const priced=Object.entries(it.offers).filter(([,o])=>o&&o.cost!=null).sort((a,b)=>a[1].cost-b[1].cost);it.best=priced[0]?.[0]??null;return it;})
+    const priced=Object.entries(it.offers).filter(([,o])=>o&&o.cost!=null).sort((a,b)=>a[1].cost-b[1].cost);
+    it.best=(it.forced&&it.offers[it.forced.store]?.cost!=null)?it.forced.store:(priced[0]?.[0]??null);return it;})
     .sort((a,b)=>a.cat.localeCompare(b.cat,'es')||a.name.localeCompare(b.name,'es'));
 }
 // catálogo de precios: índice por nombre normalizado
@@ -371,12 +380,15 @@ function catalogKey(it){if(pIndex.has(it.st))return pIndex.get(it.st);
   // coincidencia parcial: el catálogo más largo contenido en el nombre ("lomos de salmon" -> "salmon")
   let best=null;for(const[s,k]of pIndex){if((' '+it.st+' ').includes(' '+s+' ')&&(!best||s.length>best[0].length))best=[s,k];}
   return best?.[1]??null;}
+// Producto elegido en una receta: si está en el catálogo semanal, se usa su precio más reciente.
+function freshProduct(p){for(const d of Object.values(prices)){const o=d.offers?.[p.store]?.find(x=>x.id===p.id);if(o)return {...p,...o,store:p.store};}return p;}
 function offersFor(it){
   const ck=catalogKey(it), cat=ck?prices[ck]:null, out={};it.ck=ck;
   for(const s of S.settings.stores){
     const man=S.manual[it.st]?.[s];
     let p=null;
     if(man)p={...man,manual:true};
+    else if(it.forced?.store===s)p=freshProduct(it.forced);
     else if(cat?.offers?.[s]?.length){const pid=S.picks[it.st]?.[s];p=cat.offers[s].find(o=>o.id===pid)??cat.offers[s][0];}
     out[s]=p?{product:p,...lineCost(it,p)}:null;
   }
@@ -452,7 +464,7 @@ function renderShop(list){
       const o=it.best?it.offers[it.best]:null;
       return '<div class="item'+(it.done?' done':'')+(it.pantry?' pantry':'')+'"><button type="button" class="tick" data-tick="'+esc(it.key)+'" aria-label="Marcar '+esc(it.name)+'" aria-pressed="'+it.done+'"><i>'+CHECK+'</i></button>'+
       '<button type="button" class="body" data-item="'+esc(it.key)+'"><div class="nm">'+esc(it.name)+'</div><div class="sub">'+esc(it.label)+(o?' · '+esc(o.product.name):'')+'</div></button>'+
-      '<button type="button" class="pr" data-item="'+esc(it.key)+'">'+(o?'<b>'+eur(o.cost)+'</b><span class="tag '+it.best+'">'+esc(sName(it.best))+'</span>':'<span class="tag miss">sin precio</span>')+'</button></div>';}).join('')+'</div></div>').join('');
+      '<button type="button" class="pr" data-item="'+esc(it.key)+'">'+(o?'<b>'+eur(o.cost)+'</b><span class="tag '+it.best+(it.forced?.store===it.best?' fixed':'')+'"'+(it.forced?.store===it.best?' title="Elegido en la receta"':'')+'>'+esc(sName(it.best))+'</span>':'<span class="tag miss">sin precio</span>')+'</button></div>';}).join('')+'</div></div>').join('');
 }
 
 function renderSettings(){
@@ -489,25 +501,105 @@ function renderSlotList(){
 // Receta: detalle y edición
 function openRecipe(r){
   openSheet(r.name,'<div class="detail" style="display:grid;gap:12px"><div class="chips">'+(r.tags||[]).map(t=>'<span class="chip">'+esc(t)+'</span>').join('')+'<span class="chip">'+r.time+' min</span><span class="chip">'+r.servings+' raciones</span></div>'+
-    '<div><div class="lbl">Ingredientes</div><ul>'+r.ingredients.map(i=>'<li>'+esc(i.name)+' — '+(i.unit==='pizca'?'al gusto':esc(String(i.qty).replace('.',','))+' '+esc(i.unit))+'</li>').join('')+'</ul></div>'+
+    '<div><div class="lbl">Ingredientes</div><ul>'+r.ingredients.map(i=>'<li>'+esc(i.name)+' — '+(i.unit==='pizca'?'al gusto':esc(String(i.qty).replace('.',','))+' '+esc(i.unit))+(i.product?'<div class="small" style="color:var(--leaf)">'+esc(storeName(i.product.store))+': '+esc(i.product.name)+' · '+eur(i.product.price)+'</div>':'')+'</li>').join('')+'</ul></div>'+
     (r.steps?.length?'<div><div class="lbl">Pasos</div><ol>'+r.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol></div>':'')+
     '<div class="row"><button type="button" class="btn primary" id="editRecipe" style="flex:1">Editar</button><button type="button" class="btn danger" id="delRecipe">Eliminar</button></div></div>',{type:'recipe',id:r.id,confirmDel:false});
 }
-function ingRow(i){i=i||{name:'',qty:'',unit:'g'};return '<div class="ing"><input class="input ing-n" placeholder="Ingrediente" value="'+esc(i.name)+'"><input class="input ing-q" type="number" inputmode="decimal" step="any" min="0" placeholder="Cant." value="'+esc(i.qty)+'"><select class="input ing-u">'+UNITS.map(u=>'<option'+(u===i.unit?' selected':'')+'>'+u+'</option>').join('')+'</select><button type="button" class="x ing-del" aria-label="Quitar ingrediente">×</button></div>';}
+const PICK_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2.2l2.3 11.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.1"/><circle cx="9.5" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg>';
+const storeName=id=>STORES.find(s=>s.id===id)?.name??id;
+function ingRow(i){i=i||{name:'',qty:'',unit:'g'};
+  return '<div class="ing-wrap" data-prod="'+esc(i.product?JSON.stringify(i.product):'')+'"><div class="ing"><input class="input ing-n" placeholder="Ingrediente" value="'+esc(i.name)+'"><input class="input ing-q" type="number" inputmode="decimal" step="any" min="0" placeholder="Cant." value="'+esc(i.qty)+'"><select class="input ing-u">'+UNITS.map(u=>'<option'+(u===i.unit?' selected':'')+'>'+u+'</option>').join('')+'</select>'+
+    '<button type="button" class="x ing-pick" aria-label="Elegir producto del súper">'+PICK_ICON+'</button><button type="button" class="x ing-del" aria-label="Quitar ingrediente">×</button></div>'+
+    (i.product?'<div class="ing-prod"><span>'+esc(storeName(i.product.store))+' · '+esc(i.product.name)+' · '+eur(i.product.price)+'</span><button type="button" class="ing-unpick" aria-label="Quitar producto">×</button></div>':'')+'</div>';}
 function openEditor(r,fromIdea){
   r=r||{name:'',servings:S.settings.servings,time:30,tags:[],ingredients:[],steps:[]};
   openSheet(r.id?'Editar receta':'Nueva receta',
     '<label class="lbl" for="edName">Nombre</label><input class="input" id="edName" value="'+esc(r.name)+'">'+
     '<div class="row"><div style="flex:1"><label class="lbl" for="edServ">Raciones</label><input class="input" id="edServ" type="number" min="1" inputmode="numeric" value="'+esc(r.servings)+'"></div><div style="flex:1"><label class="lbl" for="edTime">Minutos</label><input class="input" id="edTime" type="number" min="0" inputmode="numeric" value="'+esc(r.time)+'"></div></div>'+
     '<label class="lbl" for="edTags">Etiquetas</label><input class="input" id="edTags" placeholder="rápido, legumbre, cena" value="'+esc((r.tags||[]).join(', '))+'">'+
-    '<div class="lbl">Ingredientes</div><div id="edIngs" style="display:grid;gap:6px">'+(r.ingredients.length?r.ingredients:[null,null,null]).map(ingRow).join('')+'</div><button type="button" class="btn ghost sm" id="edAddIng">+ Ingrediente</button>'+
+    '<div class="lbl">Ingredientes</div><div id="edIngs" style="display:grid;gap:6px">'+(r.ingredients.length?r.ingredients:[null,null,null]).map(ingRow).join('')+'</div><div class="row"><button type="button" class="btn ghost sm" id="edAddIng">+ Ingrediente</button><button type="button" class="btn ghost sm" id="edAddFromStore">+ Desde el súper</button></div>'+
+    '<p class="small muted" style="margin:0">Toca el carrito de un ingrediente para elegir el producto y el súper. En la lista de la compra se usará ese, aunque haya otro más barato.</p>'+
     '<label class="lbl" for="edSteps">Pasos (uno por línea)</label><textarea class="input" id="edSteps" rows="5">'+esc((r.steps||[]).join('\n'))+'</textarea>'+
     '<button type="button" class="btn primary" id="edSave">Guardar receta</button>',{type:'editor',id:r.id||null,fromIdea});
 }
+function readIngs(){return [...document.querySelectorAll('#edIngs .ing-wrap')].map(row=>{const pr=row.dataset.prod;let product=null;try{product=pr?JSON.parse(pr):null;}catch(_){}
+  const ing={name:row.querySelector('.ing-n').value.trim(),qty:Number(row.querySelector('.ing-q').value)||0,unit:row.querySelector('.ing-u').value};if(product)ing.product=product;return ing;});}
+function editorDraft(){return {id:sheetCtx.id||undefined,name:$('edName').value,servings:Number($('edServ').value)||S.settings.servings,time:Number($('edTime').value)||0,tags:$('edTags').value.split(',').map(t=>t.trim()).filter(Boolean),ingredients:readIngs(),steps:$('edSteps').value.split('\n')};}
 function readEditor(){
   const name=$('edName').value.trim();if(!name){toast('Ponle un nombre a la receta');return null;}
-  const ings=[...document.querySelectorAll('#edIngs .ing')].map(row=>({name:row.querySelector('.ing-n').value.trim(),qty:Number(row.querySelector('.ing-q').value)||0,unit:row.querySelector('.ing-u').value})).filter(i=>i.name);
+  const ings=readIngs().filter(i=>i.name);
   return {name,servings:Math.max(1,Number($('edServ').value)||2),time:Math.max(0,Number($('edTime').value)||0),tags:$('edTags').value.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean),ingredients:ings,steps:$('edSteps').value.split('\n').map(s=>s.trim()).filter(Boolean)};
+}
+// ---------- elegir producto del súper para un ingrediente ----------
+const ALGOLIA='https://7uzjkl1dj0-dsn.algolia.net/1/indexes/';
+const ALGOLIA_Q='?x-algolia-application-id=7UZJKL1DJ0&x-algolia-api-key=9d8f2e39e90df472b4f2e559a116fe17';
+let pricesWarehouse='vlc1';
+function mercaProduct(h){const pi=h.price_instructions||{};const num=v=>{const n=Number(String(v??'').replace(',','.'));return Number.isFinite(n)&&v!==''&&v!=null?n:null;};const us=num(pi.unit_size);
+  return {store:'mercadona',id:String(h.id),name:h.display_name,brand:h.brand||null,price:num(pi.unit_price)??num(pi.bulk_price),unitPrice:num(pi.reference_price)??num(pi.bulk_price),unitLabel:pi.reference_format?'€/'+pi.reference_format:null,packSize:us&&pi.size_format?us+' '+pi.size_format:null,url:h.share_url||'https://tienda.mercadona.es/product/'+h.id};}
+async function mercadonaSearch(q,signal){
+  const r=await fetch(ALGOLIA+'products_prod_'+pricesWarehouse+'_es/query'+ALGOLIA_Q,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:JSON.stringify({params:'query='+encodeURIComponent(q)+'&hitsPerPage=25'}),signal});
+  if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();
+  return (j.hits||[]).map(mercaProduct).filter(p=>p.price!=null);}
+function catalogSearch(store,q){
+  const words=norm(q).split(' ').filter(w=>w.length>1).map(stemW), seen=new Set(), out=[];
+  for(const d of Object.values(prices))for(const o of d.offers?.[store]||[]){if(seen.has(o.id))continue;
+    const hay=stem(o.name+' '+(d.name||'')+' '+(o.brand||''));const hits=words.filter(w=>hay.includes(w)).length;
+    if(!words.length||hits){seen.add(o.id);out.push({p:{...o,store},score:hits/(words.length||1)+(stem(d.name||'')===words.join(' ')?.5:0),item:d.name});}}
+  return out.sort((a,b)=>b.score-a.score).slice(0,30);}
+function openPicker(draft,idx,fromIdea){
+  const ing=draft.ingredients[idx]||{name:'',qty:'',unit:'ud'};
+  const store=ing.product?.store||S.settings.stores.find(s=>STORES.find(x=>x.id===s)?.auto)||'mercadona';
+  openSheet(ing.name?ing.name:'Elegir producto',
+    '<button type="button" class="back" id="pkBack">‹ Volver a la receta</button>'+
+    '<div class="seg" id="pkStores" role="group" aria-label="Supermercado">'+STORES.map(s=>'<button type="button" data-st="'+s.id+'" aria-pressed="'+(s.id===store)+'">'+esc(s.name.split(' ')[0])+'</button>').join('')+'</div>'+
+    '<form class="row" id="pkForm" autocomplete="off"><input class="input" id="pkQ" placeholder="Buscar producto" value="'+esc(ing.name)+'"><button class="btn primary" type="submit">Buscar</button></form>'+
+    '<div class="small muted" id="pkNote"></div><div class="pick-list" id="pkList"></div>'+
+    '<div id="pkManual" hidden style="display:grid;gap:8px"><div class="lbl">Producto y precio a mano</div><input class="input" id="pkMName" placeholder="Producto (p. ej. Llet sencera Ametller 1 L)" value="'+esc(ing.product?.manual?ing.product.name:ing.name)+'"><div class="row"><input class="input" id="pkMPrice" type="number" inputmode="decimal" step="0.01" min="0" placeholder="€" style="max-width:110px"><input class="input" id="pkMPack" placeholder="Envase (1 kg, 6x1 L…)"></div><button type="button" class="btn primary" id="pkMSave">Usar este producto</button></div>'+
+    (ing.product?'<button type="button" class="btn ghost" id="pkClear">Sin súper fijo (el más barato)</button>':''),
+    {type:'picker',draft,idx,store,fromIdea,results:[],abort:null});
+  runPicker();
+}
+function backToEditor(){const c=sheetCtx;const d=c.draft;d.ingredients=d.ingredients.filter((i,k)=>i.name||i.product||k!==c.idx);openEditor(d,c.fromIdea);}
+async function runPicker(){
+  const c=sheetCtx;if(c?.type!=='picker')return;
+  const st=c.store, q=$('pkQ').value.trim(), manualOnly=!STORES.find(x=>x.id===st)?.auto;
+  document.querySelectorAll('#pkStores button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.st===st)));
+  $('pkManual').hidden=!manualOnly&&st!=='esclat';$('pkForm').hidden=manualOnly;$('pkList').innerHTML='';
+  if(manualOnly){$('pkNote').textContent=storeName(st)+' no tiene búsqueda: escribe el producto y su precio.';return;}
+  c.abort?.abort();c.abort=new AbortController();
+  let list=[], note='';
+  if(st==='mercadona'&&navigator.onLine){
+    if(!q){$('pkNote').textContent='Escribe qué buscas en Mercadona.';return;}
+    $('pkNote').textContent='Buscando en Mercadona…';
+    try{list=(await mercadonaSearch(q,c.abort.signal)).map(p=>({p}));note='Resultados en directo de la tienda online de Mercadona.';}
+    catch(e){if(e.name==='AbortError')return;list=catalogSearch(st,q);note='No se pudo buscar en directo; se muestran productos del catálogo semanal.';}
+  }else{
+    list=catalogSearch(st,q);
+    note=st==='mercadona'?'Sin conexión: productos del catálogo semanal.':'Productos de '+storeName(st)+' del catálogo que se actualiza cada domingo. Si no está, ponlo a mano abajo.';
+  }
+  if(sheetCtx!==c||c.store!==st)return;
+  c.results=list.map(x=>x.p);
+  const cur=c.draft.ingredients[c.idx]?.product;
+  $('pkNote').textContent=list.length?note:'Sin resultados. Prueba con otra palabra'+(st==='esclat'?' o ponlo a mano abajo.':'.');
+  $('pkList').innerHTML=list.map((x,i)=>{const p=x.p;return '<button type="button" class="opt'+(cur&&cur.store===st&&cur.id===p.id?' sel':'')+'" data-pk="'+i+'"><b>'+esc(p.name)+'</b><span class="money">'+eur(p.price)+'</span><span class="muted">'+esc([p.brand,p.packSize,p.unitPrice?eur(p.unitPrice)+(p.unitLabel||'').replace('€',''):null].filter(Boolean).join(' · '))+'</span></button>';}).join('');
+}
+function choosePicked(product){
+  const c=sheetCtx, ing=c.draft.ingredients[c.idx]||(c.draft.ingredients[c.idx]={name:'',qty:'',unit:'ud'});
+  ing.product=product;
+  if(!ing.name){const d=Object.values(prices).find(d=>d.offers?.[product.store]?.some(o=>o.id===product.id));ing.name=d?.name||$('pkQ').value.trim()||product.name;}
+  if(!ing.qty){const pk=parsePack(product.packSize)||parsePack(product.name);if(pk){ing.qty=pk.unit==='g'&&pk.qty>=1000?pk.qty/1000:pk.unit==='ml'&&pk.qty>=1000?pk.qty/1000:pk.qty;ing.unit=pk.unit==='g'?(pk.qty>=1000?'kg':'g'):pk.unit==='ml'?(pk.qty>=1000?'l':'ml'):'ud';}else{ing.qty=1;ing.unit='ud';}}
+  backToEditor();toast('Producto elegido: '+storeName(product.store));
+}
+// Precios al día de los productos de Mercadona elegidos en recetas (consulta en directo al abrir la app).
+async function refreshChosen(){
+  if(!navigator.onLine)return;
+  const ids=[...new Set(S.recipes.flatMap(r=>r.ingredients||[]).filter(i=>i.product?.store==='mercadona').map(i=>i.product.id))].slice(0,60);
+  if(!ids.length)return;
+  const fresh={};
+  await Promise.all(ids.map(async id=>{try{const r=await fetch(ALGOLIA+'products_prod_'+pricesWarehouse+'_es/'+encodeURIComponent(id)+ALGOLIA_Q);if(r.ok){const p=mercaProduct(await r.json());if(p.price!=null)fresh[id]=p;}}catch(_){}}));
+  let changed=false;
+  for(const r of S.recipes)for(const i of r.ingredients||[])if(i.product?.store==='mercadona'&&fresh[i.product.id]&&fresh[i.product.id].price!==i.product.price){i.product={...i.product,...fresh[i.product.id]};changed=true;}
+  if(changed){persist();render();}
 }
 function uniqueId(name){const base=slug(name).slice(0,40)||'receta';const ids=new Set(S.recipes.map(r=>r.id));let id=base,n=2;while(ids.has(id))id=base+'-'+n++;return id;}
 function saveRecipe(data,id){
@@ -665,7 +757,9 @@ $('storeSwitches').addEventListener('change',e=>{const id=e.target.dataset.store
 $('savePantry').addEventListener('click',()=>{S.pantry=[...new Set($('pantry').value.split('\n').map(s=>s.trim()).filter(Boolean))];persist();render();toast('Despensa guardada');});
 
 // eventos dentro de la hoja
-$('sheetBody').addEventListener('input',e=>{if(e.target.id==='slotFilter')renderSlotList();});
+let pkT=null;
+$('sheetBody').addEventListener('input',e=>{if(e.target.id==='slotFilter')renderSlotList();if(e.target.id==='pkQ'){clearTimeout(pkT);pkT=setTimeout(runPicker,350);}});
+$('sheetBody').addEventListener('submit',e=>{if(e.target.id==='pkForm'){e.preventDefault();clearTimeout(pkT);runPicker();}});
 $('sheetBody').addEventListener('change',e=>{
   if(e.target.id==='itPantry'&&sheetCtx?.type==='item'){const it=buildList().find(i=>i.key===sheetCtx.key);if(!it)return;
     if(e.target.checked)S.pantry.push(it.name);else S.pantry=S.pantry.filter(p=>stem(p)!==it.st);persist();render();}
@@ -685,8 +779,19 @@ $('sheetBody').addEventListener('click',e=>{
   }
   if(c.type==='editor'){
     if(t.id==='edAddIng'){$('edIngs').insertAdjacentHTML('beforeend',ingRow());return;}
-    if(t.closest('.ing-del')){t.closest('.ing').remove();return;}
+    if(t.closest('.ing-del')){t.closest('.ing-wrap').remove();return;}
+    if(t.closest('.ing-unpick')){const w=t.closest('.ing-wrap');w.dataset.prod='';w.querySelector('.ing-prod')?.remove();return;}
+    if(t.closest('.ing-pick')){const rows=[...document.querySelectorAll('#edIngs .ing-wrap')];openPicker(editorDraft(),rows.indexOf(t.closest('.ing-wrap')),c.fromIdea);return;}
+    if(t.id==='edAddFromStore'){const d=editorDraft();d.ingredients=d.ingredients.filter(i=>i.name||i.product);d.ingredients.push({name:'',qty:'',unit:'ud'});openPicker(d,d.ingredients.length-1,c.fromIdea);return;}
     if(t.id==='edSave'){const d=readEditor();if(!d)return;saveRecipe(d,c.id);if(c.fromIdea!=null&&ideas[c.fromIdea]){ideas[c.fromIdea].saved=true;renderIdeas();}closeSheet();toast('Receta guardada');}
+  }
+  if(c.type==='picker'){
+    if(t.id==='pkBack'){backToEditor();return;}
+    const sb=t.closest('#pkStores button');if(sb){c.store=sb.dataset.st;runPicker();return;}
+    const pk=t.closest('[data-pk]');if(pk){choosePicked({...c.results[+pk.dataset.pk],store:c.store});return;}
+    if(t.id==='pkMSave'){const price=Number($('pkMPrice').value);const name=$('pkMName').value.trim();if(!name||!(price>0)){toast('Escribe el producto y su precio');return;}
+      choosePicked({store:c.store,id:'manual-'+Date.now(),name,price,packSize:$('pkMPack').value.trim()||null,manual:true});return;}
+    if(t.id==='pkClear'){delete c.draft.ingredients[c.idx].product;backToEditor();return;}
   }
   if(c.type==='item'){
     const sb=t.closest('#itStores button');if(sb){c.store=sb.dataset.st;renderItemStore();return;}
@@ -706,7 +811,7 @@ render();
   try{
     const r=await fetch('data/prices.json',{cache:'no-store'});
     if(!r.ok)throw new Error(r.status);
-    const j=await r.json();prices=j.items||{};pricesUpdated=(j.updatedAt||'').slice(0,10)||null;pricesLoaded=true;indexPrices();render();
+    const j=await r.json();prices=j.items||{};pricesUpdated=(j.updatedAt||'').slice(0,10)||null;pricesWarehouse=/^[a-z0-9]+$/.test(j.warehouse||'')?j.warehouse:'vlc1';pricesLoaded=true;indexPrices();render();refreshChosen();
   }catch(e){toast('No se pudieron cargar los precios. Revisa la conexión.',4000);}
 })();
 

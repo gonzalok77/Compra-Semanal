@@ -14,7 +14,8 @@ Recetas, menú semanal y lista de la compra con precios de Mercadona, Consum, Es
 ## Cómo funciona
 1. **Recetas**: vienen 14 de partida. Puedes crear las tuyas o pulsar *Dame opciones* para que Claude proponga ideas (necesita clave de API, ver abajo).
 2. **Menú**: comida y cena de lunes a domingo, con raciones. *Rellenar huecos* completa lo vacío (con Claude si hay clave; si no, con tu recetario).
-3. **Compra**: suma los ingredientes de la semana escalados por raciones y agrupados por sección. Calcula cuántos envases necesitas y muestra el total por súper y la **cesta óptima** (cada artículo donde sale más barato). Tocando un artículo eliges el producto de cada tienda, pones un precio a mano o lo marcas como despensa.
+3. **Productos y súper por ingrediente**: en el editor de recetas, el carrito de cada ingrediente (o *+ Desde el súper*) abre un buscador para elegir el producto exacto y la tienda. Mercadona busca en directo en toda su tienda online; Consum y Esclat, entre los productos del catálogo semanal (sus webs no permiten consultas desde otra web); Ametller, a mano. En la lista de la compra ese ingrediente se compra en el súper elegido aunque haya otro más barato, y los precios de Mercadona se refrescan solos al abrir la app.
+4. **Compra**: suma los ingredientes de la semana escalados por raciones y agrupados por sección. Calcula cuántos envases necesitas y muestra el total por súper y la **cesta óptima** (cada artículo donde sale más barato). Tocando un artículo eliges el producto de cada tienda, pones un precio a mano o lo marcas como despensa.
 
 ## Precios
 GitHub Actions ejecuta `scripts/actualizar-precios.mjs` **cada domingo por la tarde** y guarda el resultado en `data/prices.json`. La app lo lee al abrirse.
