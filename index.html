@@ -387,7 +387,7 @@ function catalogKey(it){if(pIndex.has(it.st))return pIndex.get(it.st);
   let best=null;for(const[s,k]of pIndex){if((' '+it.st+' ').includes(' '+s+' ')&&(!best||s.length>best[0].length))best=[s,k];}
   return best?.[1]??null;}
 // Producto elegido en una receta: si está en el catálogo semanal, se usa su precio más reciente.
-function freshProduct(p){for(const d of Object.values(prices)){const o=d.offers?.[p.store]?.find(x=>x.id===p.id);if(o)return {...p,...o,store:p.store};}return p;}
+function freshProduct(p){if(p.store==='consum'&&consumById?.has(p.id))return {...p,...consumById.get(p.id),store:'consum'};for(const d of Object.values(prices)){const o=d.offers?.[p.store]?.find(x=>x.id===p.id);if(o)return {...p,...o,store:p.store};}return p;}
 function offersFor(it){
   const ck=catalogKey(it), cat=ck?prices[ck]:null, out={};it.ck=ck;
   for(const s of S.settings.stores){
@@ -552,6 +552,26 @@ async function mercadonaSearch(q,signal){
   const r=await fetch(ALGOLIA+'products_prod_'+pricesWarehouse+'_es/query'+ALGOLIA_Q,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:JSON.stringify({params:'query='+encodeURIComponent(q)+'&hitsPerPage=25'}),signal});
   if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();
   return (j.hits||[]).map(mercaProduct).filter(p=>p.price!=null);}
+let consumData=null, consumById=null;
+function loadConsum(){
+  consumData??=fetch('data/consum.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(j=>{
+    const F=j.fields||[];const ix=k=>F.indexOf(k);
+    const list=(j.products||[]).map(r=>{const unit=r[ix('unit')];const path=String(r[ix('path')]||'');
+      const p={store:'consum',id:String(r[ix('id')]),name:r[ix('name')],brand:r[ix('brand')]||null,price:r[ix('price')],unitPrice:r[ix('unitPrice')]??null,unitLabel:unit?'€/'+unit:null,packSize:r[ix('format')]&&!/aprox/i.test(r[ix('format')])?r[ix('format')]:null,
+        url:/^[a-z0-9-]+\/\d+$/i.test(path)?'https://tienda.consum.es/es/p/'+path:'https://tienda.consum.es'};
+      return {p,hay:stem(p.name+' '+(p.brand||'')+' '+(r[ix('category')]||'')),nm:stem(p.name)};});
+    consumById=new Map(list.map(x=>[x.p.id,x.p]));return {updated:j.updatedAt||null,list,byId:consumById};
+  }).catch(e=>{consumData=null;throw e;});
+  return consumData;
+}
+function consumSearch(data,q){
+  const words=norm(q).split(' ').filter(w=>w.length>1).map(stemW);if(!words.length)return [];
+  const out=[];
+  for(const x of data.list){const hits=words.filter(w=>x.hay.includes(w)).length;if(hits<Math.ceil(words.length*0.6))continue;
+    const inName=words.filter(w=>x.nm.includes(w)).length;
+    out.push({p:x.p,score:hits/words.length+inName/words.length*0.6+(x.nm.startsWith(words[0])?0.3:0)-x.nm.split(' ').length*0.02});}
+  return out.sort((a,b)=>b.score-a.score).slice(0,30);
+}
 function catalogSearch(store,q){
   const words=norm(q).split(' ').filter(w=>w.length>1).map(stemW), seen=new Set(), out=[];
   for(const d of Object.values(prices))for(const o of d.offers?.[store]||[]){if(seen.has(o.id))continue;
@@ -585,6 +605,11 @@ async function runPicker(){
     $('pkNote').textContent='Buscando en Mercadona…';
     try{list=(await mercadonaSearch(q,c.abort.signal)).map(p=>({p}));note='Resultados en directo de la tienda online de Mercadona.';}
     catch(e){if(e.name==='AbortError')return;list=catalogSearch(st,q);note='No se pudo buscar en directo; se muestran productos del catálogo semanal.';}
+  }else if(st==='consum'){
+    if(!q){$('pkNote').textContent='Escribe qué buscas en Consum.';return;}
+    $('pkNote').textContent='Buscando en el catálogo de Consum…';
+    try{const data=await loadConsum();list=consumSearch(data,q);note='Todo el catálogo de Consum'+(data.updated?' (precios del '+data.updated.split('-').reverse().join('/')+')':'')+'.';}
+    catch(_){list=catalogSearch(st,q);note='No se pudo cargar el catálogo completo de Consum; se muestran los productos del catálogo semanal.';}
   }else{
     list=catalogSearch(st,q);
     note=st==='mercadona'?'Sin conexión: productos del catálogo semanal.':'Productos de '+storeName(st)+' del catálogo que se actualiza cada domingo. Si no está, ponlo a mano abajo.';
@@ -606,11 +631,13 @@ function choosePicked(product){
 async function refreshChosen(){
   if(!navigator.onLine)return;
   const ids=[...new Set(S.recipes.flatMap(r=>r.ingredients||[]).filter(i=>i.product?.store==='mercadona').map(i=>i.product.id))].slice(0,60);
-  if(!ids.length)return;
   const fresh={};
-  await Promise.all(ids.map(async id=>{try{const r=await fetch(ALGOLIA+'products_prod_'+pricesWarehouse+'_es/'+encodeURIComponent(id)+ALGOLIA_Q);if(r.ok){const p=mercaProduct(await r.json());if(p.price!=null)fresh[id]=p;}}catch(_){}}));
+  if(ids.length)await Promise.all(ids.map(async id=>{try{const r=await fetch(ALGOLIA+'products_prod_'+pricesWarehouse+'_es/'+encodeURIComponent(id)+ALGOLIA_Q);if(r.ok){const p=mercaProduct(await r.json());if(p.price!=null)fresh[id]=p;}}catch(_){}}));
   let changed=false;
   for(const r of S.recipes)for(const i of r.ingredients||[])if(i.product?.store==='mercadona'&&fresh[i.product.id]&&fresh[i.product.id].price!==i.product.price){i.product={...i.product,...fresh[i.product.id]};changed=true;}
+  if(S.recipes.some(r=>(r.ingredients||[]).some(i=>i.product?.store==='consum'))){
+    try{const data=await loadConsum();for(const r of S.recipes)for(const i of r.ingredients||[]){const p=i.product?.store==='consum'&&data.byId.get(i.product.id);if(p&&p.price!==i.product.price){i.product={...i.product,...p,store:'consum'};changed=true;}}}catch(_){}
+  }
   if(changed){persist();render();}
 }
 function uniqueId(name){const base=slug(name).slice(0,40)||'receta';const ids=new Set(S.recipes.map(r=>r.id));let id=base,n=2;while(ids.has(id))id=base+'-'+n++;return id;}
