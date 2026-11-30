@@ -16,7 +16,7 @@ concurrency:
 jobs:
   precios:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,14 +28,19 @@ jobs:
         # Si falla, se conserva el catálogo anterior y siguen guardándose los precios.
         continue-on-error: true
         run: node scripts/catalogo-consum.mjs
+      - name: Catálogo completo de Esclat
+        # Va despacio para no activar su anti-bots; si falla, se conserva el catálogo anterior.
+        continue-on-error: true
+        timeout-minutes: 170
+        run: node scripts/catalogo-esclat.mjs
       - name: Guardar cambios
         run: |
-          if git diff --quiet -- data/prices.json data/consum.json; then
+          if git diff --quiet -- data/prices.json data/consum.json data/esclat.json; then
             echo "Sin cambios de precios."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898733+github-actions[bot]@users.noreply.github.com"
-          git add data/prices.json data/consum.json
+          git add data/prices.json data/consum.json data/esclat.json
           git commit -m "Precios actualizados $(date -u +%Y-%m-%d)"
           git push

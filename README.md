@@ -8,6 +8,7 @@ Recetas, menú semanal y lista de la compra con precios de Mercadona, Consum, Es
 - `manifest.webmanifest` + `icons/`: instalación como app.
 - `data/prices.json`: catálogo de precios que lee la app. Lo regenera GitHub Actions cada semana.
 - `data/consum.json`: catálogo completo de Consum (unos 9.500 productos) en el que busca la app. Consum no permite consultar su web desde otra, así que GitHub Actions lo descarga cada domingo con `scripts/catalogo-consum.mjs`.
+- `data/esclat.json`: catálogo completo de Esclat (unos 21.000 productos), descargado igual cada domingo con `scripts/catalogo-esclat.mjs`. Los nombres están en catalán: busca *pit de pollastre*, no *pechuga*.
 - `data/ingredientes.txt`: ingredientes extra que se añaden al catálogo (uno por línea).
 - `scripts/`: el script que busca los precios (`actualizar-precios.mjs`) y los conectores de cada súper.
 - `.github/workflows/precios.yml`: la actualización automática de precios.
@@ -15,7 +16,7 @@ Recetas, menú semanal y lista de la compra con precios de Mercadona, Consum, Es
 ## Cómo funciona
 1. **Recetas**: vienen 14 de partida. Puedes crear las tuyas o pulsar *Dame opciones* para que Claude proponga ideas (necesita clave de API, ver abajo).
 2. **Menú**: comida y cena de lunes a domingo, con raciones. *Rellenar huecos* completa lo vacío (con Claude si hay clave; si no, con tu recetario).
-3. **Súper por ingrediente**: al crear o editar una receta, cada ingrediente tiene un selector de súper (o *Cualquier súper*, que va al más barato) y *Todo de* los pone todos de golpe. Con *Producto* fijas además el producto exacto: Mercadona busca en directo en toda su tienda online; Consum, en su catálogo completo (`data/consum.json`, unos 9.500 productos, actualizado cada domingo); Esclat, entre los productos del catálogo semanal; Ametller, a mano. En la lista de la compra cada ingrediente va al súper elegido aunque otro sea más barato. Las recetas que propone Claude pasan por el editor para elegirlo antes de guardarlas.
+3. **Súper por ingrediente**: al crear o editar una receta, cada ingrediente tiene un selector de súper (o *Cualquier súper*, que va al más barato) y *Todo de* los pone todos de golpe. Con *Producto* fijas además el producto exacto: Mercadona busca en directo en toda su tienda online; Consum, en su catálogo completo (`data/consum.json`, unos 9.500 productos, actualizado cada domingo); Esclat, en su catálogo completo (`data/esclat.json`, unos 21.000 productos); Ametller, a mano. En la lista de la compra cada ingrediente va al súper elegido aunque otro sea más barato. Las recetas que propone Claude pasan por el editor para elegirlo antes de guardarlas.
 4. **Compra**: suma los ingredientes de la semana escalados por raciones y agrupados por sección. Calcula cuántos envases necesitas y muestra el total por súper y la **cesta óptima** (cada artículo donde sale más barato). Tocando un artículo eliges el producto de cada tienda, pones un precio a mano o lo marcas como despensa.
 
 ## Precios
@@ -25,7 +26,7 @@ GitHub Actions ejecuta `scripts/actualizar-precios.mjs` **cada domingo por la ta
 |---|---|---|
 | Mercadona | Buscador Algolia de tienda.mercadona.es (no oficial) | Automático. Precios de la zona `vlc1` (Valencia) |
 | Consum | API REST interna de tienda.consum.es (no oficial) | Automático. Además, catálogo completo en `data/consum.json` |
-| Esclat | API interna de compraonline.bonpreuesclat.cat | Bloquea casi siempre por su anti-bots. Si falla se mantienen los precios anteriores |
+| Esclat | API interna de compraonline.bonpreuesclat.cat | Automático. Catálogo completo en `data/esclat.json`. Su anti-bots corta cada pocas peticiones, así que la descarga va despacio (1,5–2 h) y guarda tras cada sección; si no termina, conserva los productos de la semana anterior |
 | Ametller Origen | Sin API accesible | Precio a mano en la app |
 
 - **Actualizar ahora**: pestaña *Actions* → *Actualizar precios* → *Run workflow*.

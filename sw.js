@@ -1,6 +1,6 @@
 // Service worker: la app funciona sin conexión.
 // Red primero (para recibir actualizaciones y precios nuevos), caché como respaldo.
-const CACHE = 'compra-v4';
+const CACHE = 'compra-v5';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './data/prices.json',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png'
