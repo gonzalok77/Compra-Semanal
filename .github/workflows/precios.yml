@@ -1,0 +1,37 @@
+name: Actualizar precios
+
+on:
+  schedule:
+    # Domingos a las 16:55 UTC (17:55 en invierno / 18:55 en verano, hora peninsular)
+    - cron: '55 16 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: precios
+  cancel-in-progress: false
+
+jobs:
+  precios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Buscar precios
+        run: node scripts/actualizar-precios.mjs
+      - name: Guardar cambios
+        run: |
+          if git diff --quiet -- data/prices.json; then
+            echo "Sin cambios de precios."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898733+github-actions[bot]@users.noreply.github.com"
+          git add data/prices.json
+          git commit -m "Precios actualizados $(date -u +%Y-%m-%d)"
+          git push

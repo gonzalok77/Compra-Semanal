@@ -1,0 +1,6 @@
+# Copias de seguridad exportadas desde la app: NUNCA subirlas al repositorio
+compra-semanal-*.json
+
+node_modules/
+.DS_Store
+Thumbs.db

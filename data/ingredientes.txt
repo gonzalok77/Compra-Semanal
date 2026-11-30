@@ -1,0 +1,2 @@
+# Ingredientes extra cuyo precio se busca cada semana (uno por línea).
+# Los que ya están en data/prices.json se actualizan solos; aquí solo hace falta añadir los nuevos.

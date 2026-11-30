@@ -1,0 +1,10 @@
+{
+  "name": "compra-semanal",
+  "private": true,
+  "type": "module",
+  "description": "Recetas, menú semanal y lista de la compra con precios de Mercadona, Consum, Esclat y Ametller.",
+  "scripts": {
+    "precios": "node scripts/actualizar-precios.mjs"
+  },
+  "engines": { "node": ">=20" }
+}
